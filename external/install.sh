@@ -181,7 +181,9 @@ else
   step "GLAD" $SUDO make -C "$HERE/glad" install INCLUDE_INSTALL_PATH="$PREFIX/include" LIBRARY_INSTALL_PATH="$PREFIX/lib"
 fi
 
-if [ -d "$PREFIX/include/imgui/" ] && [ -f "$PREFIX/lib/libimgui.a" ]; then
+# imgui_node_editor.h: una installazione fatta prima che il node editor entrasse
+# in libimgui.a va rifatta
+if [ -f "$PREFIX/include/imgui/imgui_node_editor.h" ] && [ -f "$PREFIX/lib/libimgui.a" ]; then
   skip "ImGui"
 else
   step "ImGui" $SUDO make -C "$HERE/imgui" install INCLUDE_INSTALL_PATH="$PREFIX/include" LIBRARY_INSTALL_PATH="$PREFIX/lib"

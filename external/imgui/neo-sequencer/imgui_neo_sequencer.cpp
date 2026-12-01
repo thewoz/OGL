@@ -160,7 +160,7 @@ namespace ImGui
                 timelineXmin + context.Size.x - context.ValuesWidth
         };
 
-        const auto hovered = ItemHoverable(pointerRect, GetCurrentWindow()->GetID("##_top_selector_neo"), ImGuiHoveredFlags_AllowWhenOverlappedByItem);
+        const auto hovered = ItemHoverable(pointerRect, GetCurrentWindow()->GetID("##_top_selector_neo"), ImGuiItemFlags_None);
 
         context.CurrentFrameColor = GetStyleNeoSequencerColorVec4(ImGuiNeoSequencerCol_FramePointer);
 
@@ -369,7 +369,7 @@ namespace ImGui
 
         const ImGuiID id = getKeyframeID(frame);
 
-        bool hovered = ItemHoverable(bb, id, ImGuiHoveredFlags_AllowWhenOverlappedByItem);
+        bool hovered = ItemHoverable(bb, id, ImGuiItemFlags_None);
 
         if (context.SelectionEnabled && context.Selection.contains(id) &&
             (context.StateOfSelection != SelectionState::Selecting))
@@ -400,7 +400,7 @@ namespace ImGui
                 float mouseDelta = GetMousePos().x - context.DraggingMouseStart.x;
 
                 auto offsetA = int32_t(
-                        mouseDelta / (context.Size.x / (float) context.EndFrame - (float) context.StartFrame));
+                        (1.f/context.Zoom) * (mouseDelta / (context.Size.x / (float) context.EndFrame - (float) context.StartFrame)));
 
                 *frame = context.DraggingSelectionStart[index] + offsetA;
             }
@@ -575,7 +575,7 @@ namespace ImGui
 
         const auto viewWidth = (uint32_t) ((float) totalFrames / context.Zoom);
 
-        const bool hovered = ItemHoverable(bb, GetCurrentWindow()->GetID("##zoom_slider"), ImGuiHoveredFlags_AllowWhenOverlappedByItem);
+        const bool hovered = ItemHoverable(bb, GetCurrentWindow()->GetID("##zoom_slider"), ImGuiItemFlags_None);
 
         if (hovered)
         {
@@ -791,9 +791,11 @@ namespace ImGui
         auto drawList = ImGui::GetWindowDrawList();
         const float arrowWidth = drawList->_Data->FontSize;
         const ImVec2 arrowSize = {arrowWidth, arrowWidth};
+        const auto& imStyle = GetStyle();
+        const ImVec2 arrowPos = context.ValuesCursor + imStyle.FramePadding + ImVec2{(float) currentTimelineDepth * style.DepthItemSpacing, 0};
         const ImRect arrowBB = {
-                context.ValuesCursor,
-                context.ValuesCursor + arrowSize
+                arrowPos,
+                arrowPos + arrowSize
         };
         const ImVec2 groupBBMin = {context.ValuesCursor + ImVec2{arrowSize.x, 0.0f}};
         const ImRect groupBB = {
@@ -1143,10 +1145,11 @@ namespace ImGui
 
         if (addRes)
         {
-            RenderNeoTimelane(id == context.SelectedTimeline,
+            bool selected = id == context.SelectedTimeline;
+            RenderNeoTimelane(selected,
                               context.ValuesCursor + ImVec2{context.ValuesWidth, 0},
                               ImVec2{context.Size.x - context.ValuesWidth, currentTimelineHeight},
-                              GetStyleNeoSequencerColorVec4(ImGuiNeoSequencerCol_SelectedTimeline));
+                              selected?GetStyleNeoSequencerColorVec4(ImGuiNeoSequencerCol_SelectedTimeline):GetStyleNeoSequencerColorVec4(ImGuiNeoSequencerCol_TimelinesBg));
 
             ImVec4 color = GetStyleColorVec4(ImGuiCol_Text);
             if (IsItemHovered()) color.w *= 0.7f;
@@ -1224,6 +1227,152 @@ namespace ImGui
         IM_ASSERT(!context.TimelineStack.empty() && "Not in timeline!");
 
         createKeyframe(value);
+    }
+
+    void NeoActiveZoneHandle(int32_t* frame, const ImVec4& bbData){
+        IM_ASSERT(inSequencer && "Not in active sequencer!");
+        auto& context = sequencerData[currentSequencer];
+        IM_ASSERT(!context.TimelineStack.empty() && "Not in timeline!");
+
+        const ImRect bb { bbData };
+        static bool hovered, held;
+        static void* dragging = nullptr;
+        static ImVec2 dragStart = {0,0};
+        static int32_t dragStartValue = 0;
+        const auto drawList = ImGui::GetWindowDrawList();
+        const ImGuiID id = GetCurrentWindow()->GetID((const void*)frame);
+        if (ItemAdd(bb, id)){
+            bool pressed = ButtonBehavior(bb, id, &hovered, &held);
+            drawList->AddRectFilled(bb.Min, bb.Max, ColorConvertFloat4ToU32(GetStyleNeoSequencerColorVec4(hovered?ImGuiNeoSequencerCol_ZoomBarSliderEndsHovered:ImGuiNeoSequencerCol_ZoomBarSliderEnds)));
+            if(pressed || held){
+                // Cancel selection
+                context.StateOfSelection = SelectionState::Idle;
+                context.StartDragging = false;
+
+                // Start drag ?
+                if(dragging != frame){
+                    dragStart = ImGui::GetMousePos();
+                    dragging = frame;
+                    dragStartValue = *frame;
+                }
+
+                if(dragging == frame){
+                    int32_t diff = ImGui::GetMousePos().x - dragStart.x;
+                    auto offsetA = int32_t(
+                            (1.f/context.Zoom) * (diff / (context.Size.x / (float) context.EndFrame - (float) context.StartFrame)));
+
+                    *frame = dragStartValue + offsetA;
+                }
+            }
+            if(ImGui::IsItemDeactivated()){
+                context.StateOfSelection = SelectionState::Idle;
+                context.StartDragging = false;
+                dragging = nullptr;
+                dragStartValue = 0;
+            }
+
+        }
+    }
+
+    void NeoActiveZone(ImGuiID id, int32_t* from, int32_t* to){
+        IM_ASSERT(inSequencer && "Not in active sequencer!");
+        auto& context = sequencerData[currentSequencer];
+        IM_ASSERT(!context.TimelineStack.empty() && "Not in timeline!");
+
+        // Constrain value to track
+        if(*from < 0) *from = 0;
+        if(*to < 1) *from = 1;
+        if(*from > context.EndFrame-1) *from = context.EndFrame-1;
+        if(*to > context.EndFrame) *to = context.EndFrame;
+
+        // Project position in pixels
+        const auto fromX = getKeyframePositionX(*from, context);
+        const auto toX = getKeyframePositionX(*to, context);
+
+        const auto& imStyle = GetStyle();
+        float valuesStart = context.StartValuesCursor.x + imStyle.FramePadding.x + context.ValuesWidth;
+        ImRect bb = {
+            ImVec2{valuesStart + ImMax(fromX, 0.f), context.ValuesCursor.y - currentTimelineHeight},
+            ImVec2{valuesStart + ImMin(toX, context.Size.x - imStyle.FramePadding.x - context.ValuesWidth), context.ValuesCursor.y }//+ currentTimelineHeight}
+        };
+
+        // Constrain to visible timeline zone
+
+        // Draw normal
+        const auto drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(bb.Min, bb.Max, ColorConvertFloat4ToU32(GetStyleNeoSequencerColorVec4(ImGui::IsNeoTimelineSelected()?ImGuiNeoSequencerCol_SelectedTimeline:ImGuiNeoSequencerCol_TimelineActive)));
+
+        // Exit early if invisible item ? (doesn't this mess up interaction ?
+        ImGui::SetNextItemAllowOverlap();
+        if (!ItemAdd(bb, id))
+            return;
+
+        if(ImGui::IsNeoTimelineSelected()){
+            constexpr int handleSizeX = 15;
+            const int handleSizeY = currentTimelineHeight;//*.2f;
+
+            // Draw range rect
+            const ImRect bbRange = { bb.Min , bb.Max-ImVec2(0,currentTimelineHeight-handleSizeY)};
+            bool rangeHovered = true;//ItemHoverable(bbRange, id, ImGuiItemFlags_None);
+            drawList->AddRectFilled(bbRange.Min, bbRange.Max, ColorConvertFloat4ToU32(GetStyleNeoSequencerColorVec4(rangeHovered?ImGuiNeoSequencerCol_KeyframeHovered:ImGuiNeoSequencerCol_Keyframe)));
+
+            // From + To rects
+            if( rangeHovered){
+                const ImVec4 bbHandles[2] = {
+                    { bbRange.Min.x, bbRange.Min.y, bbRange.Min.x + handleSizeX, bbRange.Min.y + handleSizeY},
+                    { bbRange.Max.x - handleSizeX, bbRange.Max.y - handleSizeY, bbRange.Max.x, bbRange.Max.y}// + ImVec2(handleSizeX, handleSizeY)}
+                };
+
+                // Draw Handles
+                if(fromX >= 0)
+                    NeoActiveZoneHandle(from, bbHandles[0]);
+                if(toX <= context.Size.x - imStyle.FramePadding.x - context.ValuesWidth)
+                    NeoActiveZoneHandle(to, bbHandles[1]);
+
+                // Drag zone ?
+                ImGuiID dragID = ImGui::GetCurrentWindow()->GetID((intptr_t)to + (intptr_t)from);
+                const ImRect dragRect {
+                    bbHandles[0].z, bbHandles[0].y, bbHandles[1].x, bbHandles[0].w,
+                };
+                static ImGuiID dragging = 0;
+                static ImVec2 dragStart = {0,0};
+                static int32_t dragStartValue[2] = {0,0};
+                if(ItemAdd(dragRect,dragID)){
+                    //ImGui::GetForegroundDrawList()->AddRectFilled(dragRect.Min, dragRect.Max, IM_COL32(255,0,0,128));
+                    static bool hovered, held;
+                    bool pressed = ButtonBehavior(dragRect, dragID, &hovered, &held);
+                    if(pressed || held){
+                        // Cancel selection
+                        context.StateOfSelection = SelectionState::Idle;
+                        context.StartDragging = false;
+
+                        // Start drag ?
+                        if(dragging != dragID){
+                            dragStart = ImGui::GetMousePos();
+                            dragging = dragID;
+                            dragStartValue[0] = *from;
+                            dragStartValue[1] = *to;
+                        }
+
+                        if(dragging == dragID){
+                            int32_t diff = ImGui::GetMousePos().x - dragStart.x;
+                            auto offsetA = int32_t(
+                                    (1.f/context.Zoom) * (diff / (context.Size.x / (float) context.EndFrame - (float) context.StartFrame)));
+
+                            *from = dragStartValue[0] + offsetA;
+                            *to = dragStartValue[1] + offsetA;
+                        }
+                    }
+                    if(ImGui::IsItemDeactivated()){
+                        context.StateOfSelection = SelectionState::Idle;
+                        context.StartDragging = false;
+                        dragging = 0;
+                        dragStartValue[0] = 0;
+                        dragStartValue[1] = 0;
+                    }
+                }
+            }
+        }
     }
 
     bool IsNeoKeyframeHovered()
@@ -1343,6 +1492,184 @@ namespace ImGui
 
         return context.DeleteEnabled && NeoHasSelection() && !NeoIsSelecting() && !NeoIsDraggingSelection();
     }
+
+    NeoFrameRange NeoGetViewRange()
+    {
+        IM_ASSERT(inSequencer && "Not in active sequencer!");
+        auto& context = sequencerData[currentSequencer];
+
+        // This math comes from RenderNeoSequencerTopBarOverlay
+        const int32_t viewEnd = context.EndFrame + context.OffsetFrame;
+        const int32_t viewStart = context.StartFrame + context.OffsetFrame;
+        const auto count = (int32_t)((float)((viewEnd + 1) - viewStart) / context.Zoom);
+
+        return {
+            viewStart,
+            viewStart + count
+        };
+    }
+
+    // Same as ImPlotEx helpers
+    struct ImGuiPlotArrayGetterData
+    {
+        const float* Values;
+        int Stride;
+
+        ImGuiPlotArrayGetterData(const float* values, int stride) { Values = values; Stride = stride; }
+    };
+
+    static float Plot_ArrayGetter(const void* data, int idx)
+    {
+        ImGuiPlotArrayGetterData* plot_data = (ImGuiPlotArrayGetterData*)data;
+        const float v = *(const float*)(const void*)((const unsigned char*)plot_data->Values + (size_t)idx * plot_data->Stride);
+        return v;
+    }
+
+    // A custom blend of NeoTimelineEx and ImPlotEx
+    void NeoTimelinePlot(const char* id, const float* values, int values_count, float scale_min, float scale_max, ImVec2 graph_size, ...){
+        IM_ASSERT(inSequencer && "Not in active sequencer!");
+        auto& context = sequencerData[currentSequencer];
+        ImGuiContext& g = *GImGui;
+        const ImGuiStyle& imStyle = g.Style;
+        ImGuiWindow* window = GetCurrentWindow();
+
+        if (window->SkipItems)
+            return;
+
+        const ImRect groupBB = {
+                context.ValuesCursor,
+                context.ValuesCursor + ImVec2(context.ValuesWidth,0) // checkme : 0 height ???
+        };
+
+        ImGuiPlotArrayGetterData data(values, (int)sizeof(float));
+
+        const ImRect frame_bb = {ImVec2{context.StartValuesCursor.x+context.ValuesWidth, groupBB.Min.y}, ImVec2{context.StartValuesCursor.x+context.Size.x, groupBB.Min.y+graph_size.y}};
+        const ImVec2 frame_size = CalcItemSize(frame_bb.Max-frame_bb.Min, CalcItemWidth(), imStyle.FramePadding.y * 2.0f);
+        const ImVec2 padding {0,imStyle.FramePadding.y};
+        const ImRect inner_bb(frame_bb.Min + padding, frame_bb.Max - padding);
+        const ImRect total_bb(frame_bb.Min, frame_bb.Max);
+
+        // Exit early ?
+        if(!ItemAdd(frame_bb, window->GetID(id), NULL, ImGuiItemFlags_NoNav)){
+            return;
+        }
+
+        ImDrawList* dl = window->DrawList;
+
+        // Add ID / text
+        va_list args;
+        va_start(args, graph_size);
+        const char* text, *text_end;
+        ImFormatStringToTempBufferV(&text, &text_end, id, args);
+        dl->AddText(context.ValuesCursor + imStyle.FramePadding + ImVec2{(float) currentTimelineDepth * style.DepthItemSpacing, 0}, GetColorU32(ImGuiCol_TextDisabled), text, text_end);
+        va_end(args);
+
+        int res_w = ImMin((int)frame_size.x, values_count) + -1;
+        int item_count = values_count + -1;
+
+        const ImU32 col_base = GetColorU32(ImGuiCol_PlotLines);
+
+        const float t_step = 1.0f / (float)res_w;
+        const float inv_scale = (scale_min == scale_max) ? 0.0f : (1.0f / (scale_max - scale_min));
+
+        float v0 = Plot_ArrayGetter(&data, 0 % values_count);
+        float t0 = 0.0f;
+        ImVec2 tp0 = ImVec2( t0, 1.0f - ImSaturate((v0 - scale_min) * inv_scale) );                       // Point in the normalized space of our target rectangle
+
+        for (int n = 0; n < res_w; n++)
+        {
+            const float t1 = t0 + t_step;
+            const int v1_idx = (int)(t0 * item_count + 0.5f);
+            IM_ASSERT(v1_idx >= 0 && v1_idx < values_count);
+            const float v1 = Plot_ArrayGetter(&data.Values, (v1_idx + 1) % values_count);
+            const ImVec2 tp1 = ImVec2( t1, 1.0f - ImSaturate((v1 - scale_min) * inv_scale) );
+
+            ImVec2 pos0 = ImLerp(inner_bb.Min, inner_bb.Max, tp0);
+            ImVec2 pos1 = ImLerp(inner_bb.Min, inner_bb.Max, tp1);
+
+            dl->AddLine(pos0, pos1, col_base);
+
+            t0 = t1;
+            tp0 = tp1;
+        }
+        currentTimelineHeight = frame_bb.Max.y-frame_bb.Min.y;
+
+        // Reserve scroll space and bg height
+        context.FilledHeight += currentTimelineHeight;
+
+        // Never select this one
+        context.LastTimelineOpenned = false;
+
+        // Udate cursor as in : endneotimeline
+        context.ValuesCursor.y += currentTimelineHeight;
+
+        finishPreviousTimeline(context);
+    }
+
+    // Opens a tooltip window in the previous timeline lane, at the current time.
+    bool NeoBeginTimeCursorTooltip(const char* id, NeoTooltipPositionFlags _flags, float tooltipWidth){
+        IM_ASSERT(inSequencer && "Not in active sequencer!");
+        auto& context = sequencerData[currentSequencer];
+
+        // Prapare window position
+        // Inspired from the maths in getCurrentFrameBB(frame) which gets the time cursor bb
+        const auto& imStyle = GetStyle();
+
+        ImVec2 tooltipPos = {
+            context.TopBarStartCursor.x,
+            context.ValuesCursor.y +
+            ((_flags & NeoTooltipPositionFlags_PrevLane)?(-ImGui::GetFrameHeight()-imStyle.FramePadding.y):0) // Start at previous lane ?
+        };
+        if(_flags & NeoTooltipPositionFlags_TimeCursor){
+            tooltipPos.x += (context.ValuesWidth + imStyle.FramePadding.x - (style.CurrentFramePointerSize * GetIO().FontGlobalScale) / 2.0f)+ getKeyframePositionX(context.CurrentFrame, context);
+        }
+        else if(_flags & NeoTooltipPositionFlags_LabelRight){
+            ImGui::SetNextWindowSize(ImVec2(tooltipWidth,ImGui::GetFrameHeight()), ImGuiCond_Always);
+            tooltipPos.x += context.ValuesWidth - tooltipWidth;
+        }
+
+        ImGui::SetNextWindowPos(tooltipPos, ImGuiCond_Always);
+
+        // Some custom styling
+        ImVec4 bgCol = ImGui::GetStyleColorVec4(ImGuiCol_PopupBg);
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(bgCol.x, bgCol.y, bgCol.z, 0.33f));
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{((_flags & NeoTooltipPositionFlags_LabelRight)?2.f:10.f),2.f});
+
+        if(ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDocking)){
+            return true;
+        }
+        // Restore
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor();
+        return false;
+    }
+    void NeoEndTimeCursorTooltip(){
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor();
+        ImGui::EndTooltip();
+    }
+
+    void NeoDrawTimelineRect(ImGui::FrameIndexType from, ImGui::FrameIndexType to, ImVec4 color, const bool inPrevLane){
+        IM_ASSERT(inSequencer && "Not in active sequencer!");
+        auto& context = sequencerData[currentSequencer];
+        IM_ASSERT(!context.TimelineStack.empty() && "No active timelines are present!");
+
+        // Prapare the rect
+        // Inspired from the maths in getCurrentFrameBB(frame) which gets the time cursor bb
+        const auto& imStyle = GetStyle();
+
+        ImVec2 tlStart = {
+            context.TopBarStartCursor.x + context.ValuesWidth + imStyle.FramePadding.x - (style.CurrentFramePointerSize * GetIO().FontGlobalScale)*0.5f,
+            context.ValuesCursor.y - (inPrevLane?(ImGui::GetFrameHeight()):0)
+        };
+
+        ImRect rect {
+            tlStart + ImVec2{ getKeyframePositionX(from, context), 0.f},
+            tlStart + ImVec2{ getKeyframePositionX(to, context), ImGui::GetFrameHeight()-imStyle.FramePadding.y}
+        };
+        ImGui::GetWindowDrawList()->AddRectFilled(rect.Min, rect.Max, IM_COL32(color.x*255,color.y*255,color.z*255,color.w*255));
+    }
 }
 
 ImGuiNeoSequencerStyle::ImGuiNeoSequencerStyle()
@@ -1352,6 +1679,7 @@ ImGuiNeoSequencerStyle::ImGuiNeoSequencerStyle()
     Colors[ImGuiNeoSequencerCol_SelectedTimeline] = ImVec4{0.98f, 0.706f, 0.322f, 0.88f};
     Colors[ImGuiNeoSequencerCol_TimelinesBg] = Colors[ImGuiNeoSequencerCol_TopBarBg];
     Colors[ImGuiNeoSequencerCol_TimelineBorder] = Colors[ImGuiNeoSequencerCol_Bg] * ImVec4{0.5f, 0.5f, 0.5f, 1.0f};
+    Colors[ImGuiNeoSequencerCol_TimelineActive] = Colors[ImGuiNeoSequencerCol_SelectedTimeline];
 
     Colors[ImGuiNeoSequencerCol_FramePointer] = ImVec4{0.98f, 0.24f, 0.24f, 0.50f};
     Colors[ImGuiNeoSequencerCol_FramePointerHovered] = ImVec4{0.98f, 0.15f, 0.15f, 1.00f};
@@ -1372,5 +1700,4 @@ ImGuiNeoSequencerStyle::ImGuiNeoSequencerStyle()
 
     Colors[ImGuiNeoSequencerCol_SelectionBorder] = ImVec4{0.98f, 0.706f, 0.322f, 0.61f};
     Colors[ImGuiNeoSequencerCol_Selection] = ImVec4{0.98f, 0.706f, 0.322f, 0.33f};
-
 }

@@ -19,9 +19,9 @@
 
 /**
  * Smoke test offscreen (non interattivo): esercita finestra offscreen, tutti i
- * principali tipi di oggetto, la shadow pass, gli update dinamici dei buffer,
- * la pipeline colore sRGB, lo snapshot e il teardown. Esce con 0 se tutto
- * funziona.
+ * tipi di oggetto, la shadow pass, gli update dinamici e la re-inizializzazione
+ * dei buffer, la pipeline colore sRGB, l'uso da due finestre, lo snapshot e il
+ * teardown. Esce con 0 se tutto funziona.
  *
  * Build ed esecuzione:  make test          (build normale)
  *                       make test_asan     (AddressSanitizer + UBSan)
@@ -30,6 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <functional>
 #include <vector>
 
 #include <sys/stat.h>
@@ -387,6 +388,157 @@ static bool checkInfiniteGrid(ogl::glWindow & window, int width, int height) {
 
 }
 
+//*****************************************************************************/
+// checkTwoWindows - oggetti usati da due finestre.
+//
+// Le finestre non condividono il contesto OpenGL: un nome di buffer o di
+// texture vale solo nel contesto che l'ha creato, e lo stesso numero nell'altro
+// contesto indica una risorsa diversa. Tre casi, ognuno un difetto gia' visto:
+//  - un oggetto disegnato in una finestra e poi nell'altra va ricaricato li';
+//  - re-inizializzato mentre e' corrente l'altra finestra non deve cancellare
+//    nomi in quel contesto;
+//  - distrutto mentre e' corrente l'altra finestra, idem: qui la vittima e il
+//    superstite sono i primi oggetti dei due contesti, quindi hanno gli stessi
+//    nomi, e cancellare nel contesto sbagliato toglierebbe i buffer al superstite.
+// Senza glCheckError (build con NDEBUG) restano i conteggi dei pixel.
+//*****************************************************************************/
+static long countDrawn(const std::vector<unsigned char> & image) {
+  long n = 0;
+  for(size_t i=0; i<image.size(); i+=3) if(image[i] > 30 || image[i+1] > 30 || image[i+2] > 30) ++n;
+  return n;
+}
+
+// Stessa scena, stesso numero di pixel a meno dell'1%: su alcune GPU i bordi
+// antialiasati cambiano di qualche decina di pixel da un'esecuzione all'altra,
+// mentre un oggetto mancante o danneggiato ne sposta migliaia
+static bool samePixels(long a, long b) {
+  long tolerance = (a > b ? a : b) / 100;
+  return std::labs(a - b) <= tolerance;
+}
+
+static bool checkTwoWindows(int width, int height) {
+
+  ogl::glWindow first, second;
+  first.createOffscreen(width, height);
+  second.createOffscreen(width, height);
+
+  ogl::glWindow * windows[2] = { &first, &second };
+
+  for(ogl::glWindow * w : windows) {
+    w->setBackground(glm::vec3(0.0f));
+    w->getCamera().setPosition(0.0f, 0.0f, 5.0f);
+    w->getCamera().setYaw(-90.0f);
+    w->getCamera().setPitch(0.0f);
+    w->getCamera().setzNearFar(0.1f, 50.0f);
+  }
+
+  std::vector<unsigned char> image((size_t) width * height * 3);
+
+  // disegna in una finestra e conta i pixel accesi (letti prima dello swap)
+  auto draw = [&](ogl::glWindow & w, const std::function<void(const ogl::glCamera &)> & content) {
+    for(int i=0; i<2; ++i) {
+      w.renderBegin();
+      content(w.getCamera());
+      if(i == 1) {
+        glReadBuffer(GL_BACK);
+        glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, image.data());
+      }
+      w.renderEnd();
+    }
+    return countDrawn(image);
+  };
+
+  // il superstite e' il primo oggetto del primo contesto, la vittima del secondo
+  ogl::glCuboid keeper(glm::vec3(1.0f), ogl::glShader::STYLE::SOLID, ogl::glColors::white);
+  ogl::glCuboid * victim = new ogl::glCuboid(glm::vec3(1.0f), ogl::glShader::STYLE::SOLID, ogl::glColors::red);
+
+  auto drawKeeper = [&](const ogl::glCamera & camera) { keeper.render(camera); };
+
+  long keeperAlone = draw(first, drawKeeper);
+  long victimDrawn = draw(second, [&](const ogl::glCamera & camera) { victim->render(camera); });
+
+  if(keeperAlone < 1000 || victimDrawn < 1000) {
+    fprintf(stderr, "SMOKE TEST FAILED: checkTwoWindows drew only %ld and %ld pixels, the test is vacuous.\n", keeperAlone, victimDrawn);
+    return false;
+  }
+
+  // distruzione mentre e' corrente l'altra finestra
+  first.renderBegin();
+  delete victim;
+  first.renderEnd();
+
+  long keeperAfterDelete = draw(first, drawKeeper);
+
+  if(!samePixels(keeperAfterDelete, keeperAlone)) {
+    fprintf(stderr, "SMOKE TEST FAILED: an object destroyed while another window was current damaged an object of that window (%ld pixels instead of %ld).\n", keeperAfterDelete, keeperAlone);
+    return false;
+  }
+
+  // oggetti condivisi: cuboide, sfera, testo e modello, alternati fra le finestre
+  ogl::glSphere sphere(0.5f, 16, 16, ogl::glShader::STYLE::SOLID, ogl::glColors::green);
+  sphere.translate(glm::vec3(1.5f, 0.0f, 0.0f));
+  ogl::glPrint2D text(10, 10, ogl::glColors::white, 0.5f);
+  ogl::glModel model(OGL_RESOURCE_DIR "/data/model/Trex/Trex.fbx");
+
+  auto drawShared = [&](const ogl::glCamera & camera) {
+    keeper.render(camera);
+    sphere.render(camera);
+    model.render(camera);
+  };
+
+  // il testo si controlla a parte: da solo, perche' i suoi pochi pixel
+  // starebbero dentro la tolleranza della scena intera
+  auto drawText = [&](const ogl::glCamera & camera) { text.render(camera, "two windows"); };
+
+  long shared[2] = { 0, 0 };
+
+  for(int round = 0; round < 2; ++round)
+    for(int k = 0; k < 2; ++k)
+      shared[k] = draw(*windows[k], drawShared);
+
+  // stessa camera e stessa dimensione: le due finestre devono mostrare la stessa cosa
+  if(shared[0] <= keeperAlone + keeperAlone / 10 || !samePixels(shared[0], shared[1])) {
+    fprintf(stderr, "SMOKE TEST FAILED: the same objects drew %ld pixels in the first window and %ld in the second.\n", shared[0], shared[1]);
+    return false;
+  }
+
+  long written[2] = { draw(first, drawText), draw(second, drawText) };
+
+  if(written[0] < 100 || written[1] < 100 || std::labs(written[0] - written[1]) > written[0] / 5) {
+    fprintf(stderr, "SMOKE TEST FAILED: the same text drew %ld pixels in the first window and %ld in the second.\n", written[0], written[1]);
+    return false;
+  }
+
+  // re-inizializzazione mentre e' corrente la finestra che NON ha l'ultima copia
+  // (sphere e' stata caricata per ultima nella seconda)
+  first.renderBegin();
+  sphere.init(0.5f, 16, 16, ogl::glShader::STYLE::SOLID, ogl::glColors::green);
+  sphere.translate(glm::vec3(1.5f, 0.0f, 0.0f));
+  first.renderEnd();
+
+  long afterReinit[2] = { draw(first, drawShared), draw(second, drawShared) };
+
+  if(!samePixels(afterReinit[0], shared[0]) || !samePixels(afterReinit[1], shared[1])) {
+    fprintf(stderr, "SMOKE TEST FAILED: after re-initializing an object with the other window current the windows drew %ld and %ld pixels instead of %ld.\n", afterReinit[0], afterReinit[1], shared[0]);
+    return false;
+  }
+
+  // chiusura di una finestra: l'altra continua a disegnare gli stessi oggetti
+  second.destroy();
+
+  long alone = draw(first, drawShared);
+
+  if(!samePixels(alone, shared[0])) {
+    fprintf(stderr, "SMOKE TEST FAILED: after closing the second window the first drew %ld pixels instead of %ld.\n", alone, shared[0]);
+    return false;
+  }
+
+  first.destroy();
+
+  return true;
+
+}
+
 int main() {
 
   const char * snapshotPath = "/tmp/ogl_smoke_snapshot.tiff";
@@ -411,11 +563,6 @@ int main() {
     ogl::glAxes axes;
     axes.setLabelColor(glm::vec3(0.0f, 0.0f, 0.0f));
     ogl::glGrid grid(10, 10, 0.5f, ogl::glColors::cyan);
-
-    // griglia infinita sul pavimento, copre grid.vs/fs
-    ogl::glInfiniteGrid infiniteGrid;
-    infiniteGrid.init(0.5f, glm::vec3(0.5f));
-    infiniteGrid.setHeight(-0.02f);
 
     ogl::glQuad floor(glm::vec2(10.0f), glm::vec3(0.55f), ogl::glShader::STYLE::SOLID);
     floor.rotate(glm::vec3(-1.57079633f, 0.0f, 0.0f));
@@ -456,6 +603,17 @@ int main() {
     std::vector<glm::vec3> lineV = { {0,0,0}, {1,1,1}, {2,0,1} };
     ogl::glLine line(lineV, glm::vec3(0,1,0));
 
+    // segmenti staccati, con un colore per vertice
+    std::vector<glm::vec3> segments = { {-1,0.2f,1}, {-0.5f,0.6f,1}, {0,0.2f,1}, {0.5f,0.6f,1} };
+    std::vector<glm::vec4> segmentColors = { {1,0,0,1}, {1,0,0,1}, {0,0,1,1}, {0,0,1,1} };
+    ogl::glLines lines(segments, segmentColors);
+
+    ogl::glBox box(glm::vec3(0.6f), glm::vec3(1.0f, 0.5f, 0.0f));
+    box.translate(glm::vec3(0.0f, 0.3f, 1.2f));
+
+    ogl::glEllipse ellipse(0.3f, 0.2f, 0.15f, 12, 12, ogl::glShader::STYLE::SOLID, glm::vec3(0.6f, 0.2f, 0.8f));
+    ellipse.translate(glm::vec3(1.2f, 0.3f, 1.2f));
+
     ogl::glPrint2D text(10, 10, ogl::glColors::white, 0.5f);
     ogl::glPrint3D label("hello", glm::vec3(0, 1.5f, 0), ogl::glColors::yellow, 0.5f);
     ogl::glReferenceAxes refAxes;
@@ -479,6 +637,7 @@ int main() {
         sphere.renderDepth(scene.getShadowShader());
         sheet.renderDepth(scene.getShadowShader());
         ellipseSheet.renderDepth(scene.getShadowShader());
+        ellipse.renderDepth(scene.getShadowShader());
         model.renderDepth(scene.getShadowShader());
         scene.endShadowPass();
       }
@@ -486,7 +645,6 @@ int main() {
       floor.render(window.getCamera(), &scene);
       axes.render(window.getCamera());
       grid.render(window.getCamera());
-      infiniteGrid.render(window.getCamera());
       cuboid.render(window.getCamera(), &scene);
       sphere.render(window.getCamera(), &scene);
       sheet.render(window.getCamera(), &scene);
@@ -496,6 +654,9 @@ int main() {
       model.render(window.getCamera(), &scene);
       points.render(window.getCamera(), 0, -1, -1, &scene);
       line.render(window.getCamera());
+      lines.render(window.getCamera());
+      box.render(window.getCamera());
+      ellipse.render(window.getCamera(), &scene);
       text.render(window.getCamera(), "frame " + std::to_string(frame) + "\nsecond line");
       label.render(window.getCamera());
       plot.render(window.getCamera());
@@ -504,8 +665,20 @@ int main() {
 
       // la griglia per intervallo si aggiorna senza ricompilare gli shader
       if(frame == 12) rangeGrid.setRange(-2.0f, 2.0f, -2.0f, 2.0f, 0.25f);
-      if(frame == 12) infiniteGrid.setCellSize(0.25f);
       if(frame == 20) plot.clearAxisCrossing();
+
+      // Re-inizializzazione di oggetti gia' caricati in GPU: cambia lo shader
+      // (da WIREFRAME a SOLID, quindi senza geometry shader) e cambia il numero
+      // di vertici (colore unico al posto di uno per vertice, ellissoide piu' fitto)
+      if(frame == 15) {
+        wire.init(glm::vec3(0.3f), ogl::glShader::STYLE::SOLID, ogl::glColors::magenta);
+        wire.translate(glm::vec3(-1.2f, 0.4f, -0.8f));
+        segments.push_back(glm::vec3(1.0f, 0.2f, 1.0f));
+        segments.push_back(glm::vec3(1.5f, 0.6f, 1.0f));
+        lines.init(segments, glm::vec4(0, 1, 0, 1));
+        ellipse.init(0.3f, 0.2f, 0.15f, 24, 24, ogl::glShader::STYLE::SOLID, glm::vec3(0.6f, 0.2f, 0.8f));
+        ellipse.translate(glm::vec3(1.2f, 0.3f, 1.2f));
+      }
 
       // Update dinamico dei buffer (percorso isToUpdateInGpu).
       if(frame == 10) {
@@ -522,7 +695,7 @@ int main() {
     window.snapshot(snapshotPath);
 
     if(!checkSrgbPipeline(window, width, height) || !checkClearIsEncoded(window) || !checkPointOrderIndependence(window, width, height) ||
-       !checkInfiniteGrid(window, width, height)) {
+       !checkInfiniteGrid(window, width, height) || !checkTwoWindows(width, height)) {
       window.destroy();
       return 1;
     }

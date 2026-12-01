@@ -46,6 +46,12 @@ your project with `-DOGL_RESOURCE_DIR='"/your/prefix/ogl"'`.
 | [Freetype2](https://gitlab.freedesktop.org/freetype/freetype) | text rendering |
 | [libtiff](http://www.simplesystems.org/libtiff/) | snapshot export |
 | [ImGui](https://github.com/ocornut/imgui) | GUI overlay (bundled in `external/imgui/`, optional) |
+| [im-neo-sequencer](https://github.com/Daandelange/im-neo-sequencer) | timeline / sequencer widget for ImGui (bundled, in the same library) |
+| [imgui-node-editor](https://github.com/thedmd/imgui-node-editor) | node graph editor for ImGui (bundled, in the same library) |
+
+ImGui and its two extensions are built into a single `libimgui.a`: link with
+`-limgui` and include the header of an extension only where you use it. See
+[external/imgui/README.md](external/imgui/README.md).
 
 > The Makefile looks for the libraries under `/usr/local`. On Apple-Silicon
 > Macs Homebrew installs under `/opt/homebrew`: the Xcode project searches both,

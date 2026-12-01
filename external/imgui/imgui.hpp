@@ -33,6 +33,11 @@
 #include "imstb_truetype.h"
 #include "imstb_rectpack.h"
 #include "imstb_textedit.h"
-#include "imgui_neo_sequencer.h"
+
+// The extensions bundled with it are not included here: a project that uses
+// one includes its header itself,
+//   #include <imgui/imgui_neo_sequencer.h>   (im-neo-sequencer)
+//   #include <imgui/imgui_node_editor.h>     (imgui-node-editor)
+// They are all in libimgui.a, so the link line stays -limgui. See README.md.
 
 #endif

@@ -53,7 +53,7 @@
   #endif
 #endif
 
-#define OGL_LIB_VERSION "OGL Lib v5.0"
+#define OGL_LIB_VERSION "OGL Lib v5.1"
 
 // Debug
 //#define DEBUG_OGL

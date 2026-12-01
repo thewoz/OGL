@@ -6,15 +6,13 @@
 #define IMGUI_NEO_SEQUENCER_H
 
 #include "imgui.h"
-
-#include <cstdint>
-
 #include <vector>
 
 typedef int ImGuiNeoSequencerFlags;
 typedef int ImGuiNeoSequencerCol;
 typedef int ImGuiNeoTimelineFlags;
 typedef int ImGuiNeoTimelineIsSelectedFlags;
+typedef int NeoTooltipPositionFlags;
 
 // Flags for ImGui::BeginNeoSequencer()
 enum ImGuiNeoSequencerFlags_
@@ -53,6 +51,7 @@ enum ImGuiNeoSequencerCol_
     ImGuiNeoSequencerCol_TopBarBg,
     ImGuiNeoSequencerCol_SelectedTimeline,
     ImGuiNeoSequencerCol_TimelineBorder,
+    ImGuiNeoSequencerCol_TimelineActive,
     ImGuiNeoSequencerCol_TimelinesBg,
     ImGuiNeoSequencerCol_FramePointer,
     ImGuiNeoSequencerCol_FramePointerHovered,
@@ -73,6 +72,13 @@ enum ImGuiNeoSequencerCol_
     ImGuiNeoSequencerCol_Selection,
 
     ImGuiNeoSequencerCol_COUNT
+};
+
+enum NeoTooltipPositionFlags_ {
+    NeoTooltipPositionFlags_None        = 0,
+    NeoTooltipPositionFlags_TimeCursor  = 1 << 0, // @ time cursor
+    NeoTooltipPositionFlags_LabelRight  = 1 << 1, // @ labelPos, right
+    NeoTooltipPositionFlags_PrevLane    = 1 << 2, // Sets Y to the previous lane. Use if you already called EndGroup()/EndTimeline()/EndPlot()
 };
 
 struct ImGuiNeoSequencerStyle {
@@ -121,6 +127,8 @@ namespace ImGui {
     // Fully customizable timeline with per key callback
     IMGUI_API bool BeginNeoTimelineEx(const char* label, bool * open = nullptr, ImGuiNeoTimelineFlags flags = ImGuiNeoTimelineFlags_None);
     IMGUI_API void NeoKeyframe(int32_t* value);
+    IMGUI_API void NeoActiveZone(ImGuiID id, int32_t* from, int32_t* to);
+    IMGUI_API void NeoActiveZoneHandle(int32_t* frame, const ImVec4& bb);
 
     IMGUI_API bool IsNeoKeyframeHovered();
     IMGUI_API bool IsNeoKeyframeSelected();
@@ -150,8 +158,22 @@ namespace ImGui {
 
 #ifdef __cplusplus
     // C++ helper
-    IMGUI_API bool BeginNeoTimeline(const char* label,std::vector<int32_t> & keyframes ,bool * open = nullptr, ImGuiNeoTimelineFlags flags = ImGuiNeoTimelineFlags_None);
+    IMGUI_API bool BeginNeoTimeline(const char* label,std::vector<int32_t> & keyframes, bool * open = nullptr, ImGuiNeoTimelineFlags flags = ImGuiNeoTimelineFlags_None);
 #endif
+
+    // Retrieves the currently viewed frame range
+    struct NeoFrameRange { FrameIndexType from; FrameIndexType to; };
+    IMGUI_API NeoFrameRange NeoGetViewRange();
+
+    // Like PlotLines() but as a timeline ! Use with NeoGetViewRange() to prepare the data.
+    IMGUI_API void NeoTimelinePlot(const char* id, const float* data, int values_count, float scale_min = 0, float scale_max = FLT_MAX, ImVec2 graph_size = ImVec2(0, 30), ...);
+
+    // Begin/End a tooltip @ time cursor on the previously closed timeline lane. Works good with plotlanes.
+    IMGUI_API bool NeoBeginTimeCursorTooltip(const char* id, NeoTooltipPositionFlags _flags = NeoTooltipPositionFlags_TimeCursor, float width=ImGui::GetFrameHeight()*2);
+    IMGUI_API void NeoEndTimeCursorTooltip();
+
+    // Draw some rects on the timeline
+    IMGUI_API void NeoDrawTimelineRect(FrameIndexType from, FrameIndexType to, ImVec4 color={1,1,1,0.1}, const bool inPrevLane=false);
 }
 
 

@@ -1,5 +1,41 @@
 # Changelog
 
+## v5.1 — 2026-11-26
+
+Changes to the bundled ImGui (`external/imgui`) only; the OGL headers are the
+same as in v5.0.
+
+### New
+
+- **imgui-node-editor** is bundled: a node graph editor for ImGui, in the same
+  `libimgui.a`. Include `<imgui/imgui_node_editor.h>`.
+- **im-neo-sequencer** updated to the latest upstream version (January 2026,
+  it was February 2023 with local patches). New calls: `NeoTimelinePlot()`,
+  `NeoGetViewRange()`, `NeoBeginTimeCursorTooltip()`, `NeoDrawTimelineRect()`,
+  `NeoActiveZone()`.
+- `external/imgui/README.md`: where each part comes from, its version and
+  license, and how to update it. The license files are now in the repository.
+
+### Changed
+
+- `external/imgui` is split into three folders: `code/` (Dear ImGui),
+  `neo-sequencer/` and `node-editor/`. They still build into one library:
+  link with `-limgui` as before.
+- `external/install.sh` reinstalls ImGui over an installation that does not
+  have the node editor yet.
+- `make test` also covers objects used from two windows, re-initialization, and
+  `glLines`, `glBox` and `glEllipse`.
+
+### Breaking changes
+
+- `<imgui/imgui.hpp>` no longer includes the sequencer. A program that uses it
+  must add `#include <imgui/imgui_neo_sequencer.h>`.
+
+### Upgrading
+
+Run `make -C external/imgui install`, then rebuild the programs that link
+`-limgui`.
+
 ## v5.0 — 2026-11-24
 
 Changes since v4.2.3. This release reworks lighting, text and resource handling
