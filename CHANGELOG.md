@@ -1,6 +1,24 @@
 # Changelog
 
-## v5.1 — 2026-11-26
+## v5.1.1 — 2026-12-23
+
+### Changed
+
+- `make example`, `make test` and `make test_asan` no longer link `-limgui`:
+  they do not use ImGui.
+- `glScene::light()` with an index out of range prints an error and aborts
+  instead of throwing an exception.
+- `external/install.sh` no longer installs SDL2, which OGL does not use.
+- `make test` compares the saved snapshot with the rendered frame.
+
+### Fixed
+
+- `external/install.sh`: SOIL2 is built for the architecture of the machine. It
+  was always x86_64 on macOS, and failed on Linux with the current SOIL2.
+- `external/install.sh` with a custom `PREFIX`: GLAD did not find its own headers.
+- `glWindow::snapshot()` is documented as to be called before `renderEnd()`.
+
+## v5.1 — 2026-12-01
 
 Changes to the bundled ImGui (`external/imgui`) only; the OGL headers are the
 same as in v5.0.

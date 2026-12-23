@@ -14,7 +14,7 @@ It gives you a window with a ready-made camera and a set of objects to draw:
 
 Solid shapes and models are Phong-lit by the light of a `glScene` and can cast
 and receive shadows; most shapes also have a wireframe style. Snapshots of the
-window can be saved as TIFF.
+window can be saved as TIFF: call `window.snapshot(path)` before `renderEnd()`.
 
 ---
 
@@ -50,7 +50,8 @@ your project with `-DOGL_RESOURCE_DIR='"/your/prefix/ogl"'`.
 | [imgui-node-editor](https://github.com/thedmd/imgui-node-editor) | node graph editor for ImGui (bundled, in the same library) |
 
 ImGui and its two extensions are built into a single `libimgui.a`: link with
-`-limgui` and include the header of an extension only where you use it. See
+`-limgui` (not needed with `OGL_WITHOUT_IMGUI`) and include the header of an
+extension only where you use it. See
 [external/imgui/README.md](external/imgui/README.md).
 
 > The Makefile looks for the libraries under `/usr/local`. On Apple-Silicon

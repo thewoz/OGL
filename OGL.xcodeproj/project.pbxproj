@@ -78,6 +78,13 @@
 		3AC10EBB2DBE35F7000C540C /* stdio.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = stdio.hpp; sourceTree = "<group>"; };
 		3AC10EBD2DBE35F7000C540C /* ogl.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ogl.hpp; sourceTree = "<group>"; };
 		3AEC07DA2FED194A00974148 /* OGL */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; name = OGL; path = /Users/thewoz/Dropbox/Research/OGL/build/Debug/OGL; sourceTree = "<absolute>"; };
+		01E08255D54A8DD4BB55902D /* glFont.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = glFont.hpp; sourceTree = "<group>"; };
+		01E08255D54A8DD4BB55902E /* glScene.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = glScene.hpp; sourceTree = "<group>"; };
+		01E08255D54A8DD4BB55902F /* glShadow.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = glShadow.hpp; sourceTree = "<group>"; };
+		01E08255D54A8DD4BB559030 /* glShape.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = glShape.hpp; sourceTree = "<group>"; };
+		01E08255D54A8DD4BB559031 /* shadow.fs */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.glsl; path = shadow.fs; sourceTree = "<group>"; };
+		01E08255D54A8DD4BB559032 /* shadow.vs */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.glsl; path = shadow.vs; sourceTree = "<group>"; };
+		01E08255D54A8DD4BB559033 /* smoke.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = smoke.cpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -104,6 +111,7 @@
 			children = (
 				3AC10EBE2DBE35F7000C540C /* include */,
 				3A8B01202FF6909E007B8023 /* src */,
+				01E08255D54A8DD4BB559034 /* test */,
 			);
 			sourceTree = "<group>";
 		};
@@ -113,8 +121,11 @@
 				3AC10E802DBE35F7000C540C /* glCamera.hpp */,
 				3AC10E812DBE35F7000C540C /* glColors.hpp */,
 				3AC10E822DBE35F7000C540C /* glObject.hpp */,
+				01E08255D54A8DD4BB55902E /* glScene.hpp */,
 				3AAB1A9F2FE74F9C00157213 /* glDraw.hpp */,
+				01E08255D54A8DD4BB55902D /* glFont.hpp */,
 				3AC10E832DBE35F7000C540C /* glShader.hpp */,
+				01E08255D54A8DD4BB55902F /* glShadow.hpp */,
 				3AC10E842DBE35F7000C540C /* glTexture.hpp */,
 				3AC10E852DBE35F7000C540C /* glWindow.hpp */,
 			);
@@ -150,6 +161,7 @@
 				3AB7EB3C2DBE770C00A73EF1 /* glQuad.hpp */,
 				3A83B8882DBE9E9B00E0397A /* glQuad2D.hpp */,
 				3AC10EA62DBE35F7000C540C /* glReferenceAxes.hpp */,
+				01E08255D54A8DD4BB559030 /* glShape.hpp */,
 				01E08255D54A8DD4BB559029 /* glSheet.hpp */,
 				3AC10EA72DBE35F7000C540C /* glSphere.hpp */,
 			);
@@ -172,6 +184,8 @@
 				3A3D08C42F33B882008EAF80 /* plain2D.vs */,
 				3A3D08C52F33B882008EAF80 /* points.fs */,
 				3A3D08C62F33B882008EAF80 /* points.vs */,
+				01E08255D54A8DD4BB559031 /* shadow.fs */,
+				01E08255D54A8DD4BB559032 /* shadow.vs */,
 				3A3D08C72F33B882008EAF80 /* text.fs */,
 				3A3D08C82F33B882008EAF80 /* text.vs */,
 				3A3D08C92F33B882008EAF80 /* wireframe.fs */,
@@ -205,6 +219,14 @@
 				3AC10EBD2DBE35F7000C540C /* ogl.hpp */,
 			);
 			path = include;
+			sourceTree = "<group>";
+		};
+		01E08255D54A8DD4BB559034 /* test */ = {
+			isa = PBXGroup;
+			children = (
+				01E08255D54A8DD4BB559033 /* smoke.cpp */,
+			);
+			path = test;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */

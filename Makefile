@@ -22,15 +22,18 @@ WARNINGS = -Wall -Wextra
 # Compiler and linker flags
 ifeq ($(PLATFORM), Linux)
     INCLUDE = -I./include -I/usr/local/include -I/usr/include/freetype2
-    LIBS = -lfreetype -lglad -lsoil2 `pkg-config --libs --static glfw3` -lGL -lassimp -ltiff -limgui
+    LIBS = -lfreetype -lglad -lsoil2 `pkg-config --libs --static glfw3` -lGL -lassimp -ltiff
 endif
 
 ifeq ($(PLATFORM), Darwin)
     INCLUDE = -I./include -I/usr/local/include -I/usr/local/include/freetype2
-    LIBS = -lfreetype -lglad -lsoil2 -lglfw3 -framework Cocoa -framework IOKit -framework CoreFoundation -framework QuartzCore -framework OpenGL -lassimp -ltiff -limgui -rpath /usr/local/lib/
+    LIBS = -lfreetype -lglad -lsoil2 -lglfw3 -framework Cocoa -framework IOKit -framework CoreFoundation -framework QuartzCore -framework OpenGL -lassimp -ltiff -rpath /usr/local/lib/
     # Homebrew's clang-tidy does not know where the macOS SDK is
     TIDY_SYSROOT = -isysroot $(shell xcrun --show-sdk-path)
 endif
+
+# Only for the programs built with ImGui. Before $(LIBS): it needs GLFW and OpenGL
+IMGUI_LIBS = -limgui
 
 # Static analysis tools (make lint). Homebrew's LLVM keeps clang-tidy out of the
 # PATH, so it is looked for there too; override with make CLANG_TIDY=... lint
@@ -68,7 +71,7 @@ example:
 # Compile ImGui integration example
 example_imgui:
 	@mkdir -p ~/bin
-	$(COMPILER) $(WARNINGS) -march=native -Os -std=c++17 -o ~/bin/ogl_imgui $(INCLUDE) ./src/main.cpp $(LIBS)
+	$(COMPILER) $(WARNINGS) -march=native -Os -std=c++17 -o ~/bin/ogl_imgui $(INCLUDE) ./src/main.cpp $(IMGUI_LIBS) $(LIBS)
 	@echo "ImGui example built at ~/bin/ogl_imgui"
 
 # Build and run the offscreen smoke test (non-interactive; needs the headers installed)

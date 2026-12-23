@@ -77,3 +77,6 @@ imgui.ini
 
 # log di external/install.sh
 external/install.log
+
+# local Claude Code settings
+.claude/settings.local.json

@@ -89,7 +89,6 @@ if [ "$(uname)" == "Darwin" ]; then
     FAILED+=("homebrew")
   else
     step "glfw"     brew install glfw
-    step "sdl2"     brew install sdl2
     step "assimp"   brew install assimp
     step "glm"      brew install glm
     step "premake"  brew install premake
@@ -104,7 +103,6 @@ else
   # altro processo) si segnala ma non impedisce di provare i pacchetti
   step "apt update" sudo DEBIAN_FRONTEND=noninteractive apt-get update
   step "glfw"       apt_any libglfw3-dev
-  step "sdl2"       apt_any libsdl2-dev
   step "assimp"     apt_any libassimp-dev
   step "glm"        apt_any libglm-dev
   step "libtiff"    apt_any libtiff-dev libtiff5-dev
@@ -128,8 +126,13 @@ install_soil2() {
   local tmp
   tmp=$(mktemp -d) || return 1
 
-  local config=release
-  [ "$(uname)" == "Darwin" ] && config=release_x86_64
+  # le configurazioni di SOIL2 hanno l'architettura nel nome, su ogni sistema
+  local config
+  case "$(uname -m)" in
+    x86_64)        config=release_x86_64 ;;
+    arm64|aarch64) config=release_arm64  ;;
+    *) echo "SOIL2: unsupported architecture $(uname -m)"; return 1 ;;
+  esac
 
   # ogni comando parte solo se il precedente e' riuscito. NB: non set -e:
   # questa funzione gira dentro l'if di step(), e li' bash ignora set -e anche

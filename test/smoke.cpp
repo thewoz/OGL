@@ -30,10 +30,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <cstddef>
+#include <algorithm>
 #include <functional>
 #include <vector>
-
-#include <sys/stat.h>
 
 #define OGL_WITHOUT_IMGUI
 #include <ogl/ogl.hpp>
@@ -539,6 +539,50 @@ static bool checkTwoWindows(int width, int height) {
 
 }
 
+//*****************************************************************************/
+// checkSnapshot - il TIFF salvato deve contenere esattamente il frame che sta
+// nel back buffer, con le righe dall'alto in basso. Va chiamata prima di
+// renderEnd(), come snapshot().
+//*****************************************************************************/
+static bool checkSnapshot(ogl::glWindow & window, const char * path) {
+
+  const int width  = window.getCamera().getWidth();
+  const int height = window.getCamera().getHeight();
+
+  std::vector<unsigned char> frame((size_t) width * height * 3);
+
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadBuffer(GL_BACK);
+  glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, frame.data());
+
+  TIFF * file = TIFFOpen(path, "r");
+
+  if(!file) {
+    fprintf(stderr, "SMOKE TEST FAILED: snapshot '%s' missing\n", path);
+    return false;
+  }
+
+  uint32_t savedWidth = 0, savedHeight = 0;
+  TIFFGetField(file, TIFFTAG_IMAGEWIDTH,  &savedWidth);
+  TIFFGetField(file, TIFFTAG_IMAGELENGTH, &savedHeight);
+
+  bool ok = (int) savedWidth == width && (int) savedHeight == height &&
+            TIFFScanlineSize(file) == (tmsize_t) width * 3;
+
+  std::vector<unsigned char> row((size_t) width * 3);
+
+  for(int y=0; ok && y<height; ++y)
+    ok = TIFFReadScanline(file, row.data(), (uint32_t) y, 0) >= 0 &&
+         std::equal(row.begin(), row.end(), frame.begin() + (std::ptrdiff_t) (height - 1 - y) * width * 3);
+
+  TIFFClose(file);
+
+  if(!ok) fprintf(stderr, "SMOKE TEST FAILED: snapshot '%s' does not match the frame\n", path);
+
+  return ok;
+
+}
+
 int main() {
 
   const char * snapshotPath = "/tmp/ogl_smoke_snapshot.tiff";
@@ -688,11 +732,15 @@ int main() {
         points.init(pts, glm::vec4(0, 1, 1, 1), 15.0f);
       }
 
+      // Snapshot dell'ultimo frame, prima dello swap (vedi checkSrgbPipeline())
+      if(frame == 29) {
+        window.snapshot(snapshotPath);
+        if(!checkSnapshot(window, snapshotPath)) return 1;
+      }
+
       window.renderEnd();
 
     }
-
-    window.snapshot(snapshotPath);
 
     if(!checkSrgbPipeline(window, width, height) || !checkClearIsEncoded(window) || !checkPointOrderIndependence(window, width, height) ||
        !checkInfiniteGrid(window, width, height) || !checkTwoWindows(width, height)) {
@@ -703,12 +751,6 @@ int main() {
     window.destroy();
   }
 
-  // Lo snapshot deve esistere e contenere almeno i pixel RGB non compressi.
-  struct stat st;
-  if(stat(snapshotPath, &st) != 0 || st.st_size < (off_t)width * height * 3) {
-    fprintf(stderr, "SMOKE TEST FAILED: snapshot '%s' missing or truncated\n", snapshotPath);
-    return 1;
-  }
   remove(snapshotPath);
 
   fprintf(stdout, "SMOKE TEST OK\n");

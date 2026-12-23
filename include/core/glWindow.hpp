@@ -47,7 +47,7 @@ namespace ogl {
 
     inline void processKeyboardInput() {
 
-      if(!keybord || !keyboardUserEnabled) return;
+      if(!keyboardReady || !keyboardUserEnabled) return;
 
       bool canMoveWithKeyboard = (camera.getMode() == glCamera::MODE::FLY);
 
@@ -91,7 +91,7 @@ namespace ogl {
     int windowedWidth  = 0;
     int windowedHeight = 0;
 
-    bool keybord = false;
+    bool keyboardReady = false;
 
     // Always declared (even without ImGui) so that sizeof(glWindow) does not
     // change with OGL_WITHOUT_IMGUI: mixing translation units compiled with
@@ -99,7 +99,7 @@ namespace ogl {
     [[maybe_unused]] bool imguiFrameActive = false;
 
     // User-controlled keyboard toggle (disableKeyboard/enableKeyboard). Kept
-    // separate from 'keybord', which is the internal "rendering has started"
+    // separate from 'keyboardReady', which is the internal "rendering has started"
     // gate raised by renderBegin(): without this split, renderBegin() would
     // re-enable input every frame and a user disableKeyboard() would never stick.
     bool keyboardUserEnabled = true;
@@ -492,7 +492,7 @@ namespace ogl {
         if(action == GLFW_RELEASE) keys[key] = false;
       }
 
-      if(!keybord || !keyboardUserEnabled) return;
+      if(!keyboardReady || !keyboardUserEnabled) return;
 
       if(closeOnEscape && GLFW_KEY_ESCAPE == key && GLFW_PRESS == action) {
         setShouldClose(GL_TRUE);
@@ -616,7 +616,7 @@ namespace ogl {
 
       if(sum <= 0.0) return 0;
 
-      return static_cast<int>(static_cast<double>(fpsDeltas.size()) / sum);
+      return (int) ((double) fpsDeltas.size() / sum);
 
     }
 
@@ -752,7 +752,7 @@ namespace ogl {
 
 
 
-      keybord = true;
+      keyboardReady = true;
 
       #ifndef OGL_WITHOUT_IMGUI
         int monitorCount = 0;
@@ -794,7 +794,10 @@ namespace ogl {
     }
 
     //*****************************************************************************/
-    // snapshot()
+    // snapshot() - save the frame being drawn as a TIFF. Call it after the
+    // drawing and BEFORE renderEnd(): it reads the back buffer, whose content is
+    // undefined once the buffers have been swapped. The ImGui overlay is drawn
+    // by renderEnd(), so it is not in the picture.
     //*****************************************************************************/
     void snapshot(std::string path) {
 
@@ -874,7 +877,7 @@ namespace ogl {
       abort();
     }
 
-    return static_cast<glWindow*>(ptr)->id;
+    return ((glWindow *) ptr)->id;
 
   }
 
@@ -894,7 +897,7 @@ namespace ogl {
 
     void * ptr = (ctx != NULL) ? glfwGetWindowUserPointer(ctx) : NULL;
 
-    return (ptr != NULL && static_cast<glWindow*>(ptr)->id == id);
+    return (ptr != NULL && ((glWindow *) ptr)->id == id);
 
   }
 

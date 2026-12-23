@@ -72,9 +72,8 @@ namespace ogl {
     //****************************************************************************//
     // light - access a scene light (index 0 is the primary light)
     //****************************************************************************//
-    // .at() turns an out-of-range index into a clear exception instead of UB.
-    glLight & light(std::size_t i = 0) { return lights.at(i); }
-    const glLight & light(std::size_t i = 0) const { return lights.at(i); }
+    glLight & light(std::size_t i = 0) { checkLight(i); return lights[i]; }
+    const glLight & light(std::size_t i = 0) const { checkLight(i); return lights[i]; }
 
     std::size_t numLights() const { return lights.size(); }
 
@@ -139,6 +138,20 @@ namespace ogl {
 
       if(shadowsEnabled) shadow.bind(shader);
       else               shader.setUniform("useShadow", false);
+
+    }
+
+  private:
+
+    //****************************************************************************//
+    // checkLight - an out-of-range index is a fatal error
+    //****************************************************************************//
+    void checkLight(std::size_t i) const {
+
+      if(i >= lights.size()) {
+        fprintf(stderr, "ERROR [glScene]: light index %zu out of range (%zu lights)\n", i, lights.size());
+        abort();
+      }
 
     }
 

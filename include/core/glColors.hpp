@@ -315,7 +315,7 @@ namespace ogl {
       
       for (char c : value) {
         unsigned char ch = (unsigned char) c;
-        lowered.push_back(static_cast<char>(std::tolower(ch)));
+        lowered.push_back((char) std::tolower(ch));
       }
       
       return lowered;

@@ -229,14 +229,14 @@ namespace ogl {
     // getOrthoProjection() - pixel-space ortho (0,0)-(width,height), for 2D overlays
     //****************************************************************************/
     inline glm::mat4 getOrthoProjection() const {
-      return glm::ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height));
+      return glm::ortho(0.0f, (float) width, 0.0f, (float) height);
     }
 
     //****************************************************************************/
     // get3DOrthoProjection() - aspect-correct ortho in the [-1,1] cube
     //****************************************************************************/
     inline glm::mat4 get3DOrthoProjection() const {
-      float aspect = static_cast<float>(width) / static_cast<float>(height);
+      float aspect = (float) width / (float) height;
       return glm::ortho(-aspect, aspect, -1.0f, 1.0f, zNear, zFar);
     }
 
@@ -407,7 +407,7 @@ namespace ogl {
     // updateProjection()
     //****************************************************************************/
     void updateProjection() {
-      float aspect = (height != 0) ? width / static_cast<float>(height) : 1.0f;
+      float aspect = (height != 0) ? width / (float) height : 1.0f;
       projection = glm::perspective(glm::radians(fov), aspect, zNear, zFar);
     }
 

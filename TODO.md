@@ -17,6 +17,8 @@ vengono tolte.
 - **Linux**: confermare che l'MSAA funzioni (l'hint `GLFW_SAMPLES` ora è
   richiesto anche lì), rieseguire `make test_asan` con `detect_leaks=1` e
   compilare con GCC.
+- **Apple Silicon**: provare `external/install.sh` (SOIL2 ora viene compilata
+  per l'architettura della macchina) e il progetto Xcode.
 - **Display HiDPI**: il viewport segue la dimensione del framebuffer in pixel;
   provato solo su un display a scala 1. Confermare su Retina ridimensionando
   una finestra.
@@ -42,9 +44,11 @@ vengono tolte.
   `gl_PointSize = raggio / distanza`: è il diametro in pixel a distanza 1
   dall'occhio. Per sfere di dimensione reale usare `glSphere`.
 - **Stato OpenGL: `render()` imposta ciò che gli serve e non ripristina quasi
-  nulla.** Vengono rimessi a posto solo blending, dimensione dei punti e
-  depth mask. Il codice di rendering proprio deve impostare il suo stato prima
-  di disegnare.
+  nulla.** Dopo l'uso gli oggetti spengono blending e dimensione dei punti e
+  lasciano accesi depth mask e depth test, qualunque fosse lo stato prima; tornano
+  com'erano solo il viewport (`glReferenceAxes`) e lo stato toccato da
+  `glInfiniteGrid`. Il codice di rendering proprio deve impostare il suo stato
+  prima di disegnare.
 - **Le texture sono caricate sempre come RGB: il canale alfa si perde.** Una
   texture diffusa trasparente esce opaca, e una mappa di opacità funziona solo
   se l'opacità sta nei canali colore (`model.fs` legge il rosso). Per il
